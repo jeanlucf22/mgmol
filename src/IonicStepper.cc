@@ -17,14 +17,12 @@ using namespace std;
 
 IonicStepper::IonicStepper(const double dt, const std::vector<short>& atmove,
     std::vector<double>& tau0, std::vector<double>& taup)
-    : atmove_(atmove), tau0_(tau0), taup_(taup)
+    : atmove_(atmove), dt_(dt), tau0_(tau0), taup_(taup)
 {
     assert(3 * atmove.size() == tau0.size());
     assert(taup.size() == tau0.size());
 
     Control& ct(*(Control::instance()));
-
-    dt_ = dt;
 
     ndofs_                                = 0;
     int num_movable                       = 0;

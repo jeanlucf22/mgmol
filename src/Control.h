@@ -200,6 +200,9 @@ private:
     float aomm_radius_;
     float aomm_threshold_factor_;
 
+    // LBFGS parameters
+    int lbfgs_max_corr_;
+
     // rescaling factor for velocities at restart
     double rescale_v_;
 

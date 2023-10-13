@@ -434,6 +434,7 @@ void Control::sync(void)
         short_buffer[85] = dm_use_old_;
         short_buffer[86] = max_electronic_steps_tight_;
         short_buffer[88] = hartree_reset_;
+        short_buffer[89] = lbfgs_max_corr_;
         short_buffer[90] = (short)static_cast<int>(poisson_lap_type_);
     }
     else
@@ -454,7 +455,7 @@ void Control::sync(void)
         memset(&int_buffer[0], 0, size_int_buffer * sizeof(int));
     }
 
-    const short size_float_buffer = 43;
+    const short size_float_buffer = 44;
     float* float_buffer           = new float[size_float_buffer];
     if (mype_ == 0)
     {
@@ -645,6 +646,7 @@ void Control::sync(void)
     dm_use_old_                      = short_buffer[85];
     max_electronic_steps_tight_      = short_buffer[86];
     hartree_reset_                   = short_buffer[88];
+    lbfgs_max_corr_                  = short_buffer[89];
     poisson_lap_type_ = static_cast<PoissonFDtype>(short_buffer[90]);
 
     numst    = int_buffer[0];
@@ -1774,7 +1776,11 @@ void Control::setOptions(const boost::program_options::variables_map& vm)
         if (str.compare("GeomOpt") == 0)
         {
             str = vm["GeomOpt.type"].as<std::string>();
-            if (str.compare("LBFGS") == 0) atoms_dyn_ = 6;
+            if (str.compare("LBFGS") == 0)
+            {
+                atoms_dyn_      = 6;
+                lbfgs_max_corr_ = vm["GeomOpt.max_corr"].as<short>();
+            }
             if (str.compare("FIRE") == 0) atoms_dyn_ = 7;
             dt = vm["GeomOpt.dt"].as<float>();
 

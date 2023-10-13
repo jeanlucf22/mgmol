@@ -20,7 +20,7 @@ class IonicStepper
 protected:
     const std::vector<short>& atmove_; // atmove_[na_]
     int ndofs_;
-    double dt_;
+    const double dt_;
     std::vector<double>& tau0_; // tau0_[3*na_]
     std::vector<double>& taup_; // taup_[3*na_]
 

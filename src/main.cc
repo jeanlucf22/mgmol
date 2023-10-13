@@ -253,6 +253,8 @@ int main(int argc, char** argv)
                 "GeomOpt.max_steps", po::value<short>()->default_value(1),
                 "max. number of Geometry optimization steps")("GeomOpt.dt",
                 po::value<float>(), "Delta t for trial pseudo-time steps")(
+                "GeomOpt.max_corr", po::value<short>()->default_value(5),
+                "max. number of metric corrections (in LBFGS)")(
                 "atomicCoordinates", po::value<vector<string>>(),
                 "coordinates filename")("Thermostat.type",
                 po::value<string>()->default_value("Langevin"),
