@@ -151,6 +151,58 @@ double LAU_H::MPdot<double, double>(
     return DDOT(&len, xptr, &one, yptr, &one);
 }
 
+#ifdef MGMOL_USE_BLIS
+template <>
+template <>
+double LAU_H::MPdot<double, float>(
+    const int len, const double* const xptr, const float* const yptr)
+{
+    MemorySpace::assert_is_host_ptr(xptr);
+    MemorySpace::assert_is_host_ptr(yptr);
+
+    obj_t x;
+    bli_obj_create_with_attached_buffer(
+        BLIS_DOUBLE, 1, len, const_cast<double*>(xptr), 1, 1, &x);
+    obj_t y;
+    bli_obj_create_with_attached_buffer(
+        BLIS_FLOAT, len, 1, const_cast<float*>(yptr), 1, len, &y);
+
+    // Create object 'c' as a scalar (1x1) storing doubles
+    obj_t c;
+    bli_obj_create(BLIS_DOUBLE, 1, 1, 0, 0, &c);
+
+    // set alpha to 1 and beta to 0
+    obj_t bli_alpha;
+    bli_obj_create_1x1(BLIS_DOUBLE, &bli_alpha);
+    bli_setsc(1., 0., &bli_alpha);
+
+    obj_t bli_beta;
+    bli_obj_create_1x1(BLIS_DOUBLE, &bli_beta);
+    bli_setsc(0., 0., &bli_beta);
+
+    bli_gemm(&bli_alpha, &x, &y, &bli_beta, &c);
+
+    double dot = *static_cast<double*>(bli_obj_buffer(&c));
+
+    // Clean up BLIS objects
+    bli_obj_free(&c);
+    // bli_obj_free(&x);
+    // bli_obj_free(&y);
+    bli_obj_free(&bli_alpha);
+    bli_obj_free(&bli_beta);
+
+    return dot;
+}
+
+template <>
+template <>
+double LAU_H::MPdot<float, double>(
+    const int len, const float* const xptr, const double* const yptr)
+{
+    return LAU_H::MPdot(len, yptr, xptr);
+}
+#endif
+
 template <>
 template <typename T1, typename T2>
 double LAU_H::MPdot(

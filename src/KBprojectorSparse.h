@@ -102,8 +102,8 @@ class KBprojectorSparse : public KBprojector
                < work_nlindex_.size());
 
         return LinearAlgebraUtils<MemorySpace::Host>::MPdot(size_nl_[iloc],
-            &work_nlindex_[omp_get_thread_num()][0],
-            (ptr_projector_[iloc][l][p][m]));
+            ptr_projector_[iloc][l][p][m],
+            &work_nlindex_[omp_get_thread_num()][0]);
     }
     bool setIndexesAndProjectors();
     void setPtrProjectors();
