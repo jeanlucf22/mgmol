@@ -242,8 +242,8 @@ double DavidsonSolver<OrbitalsType, MatrixType>::evaluateDerivative(
 template <class OrbitalsType, class MatrixType>
 void DavidsonSolver<OrbitalsType, MatrixType>::buildTarget2N_MVP(
     const MatrixType& h11, const MatrixType& h12, const MatrixType& h21,
-    const MatrixType& h22, const MatrixType& s11, const MatrixType& s22,
-    MatrixType& target)
+    const MatrixType& h22, const MatrixType& s11, const MatrixType& s12,
+    const MatrixType& s22, MatrixType& target)
 {
     target_tm_.start();
 
@@ -251,11 +251,15 @@ void DavidsonSolver<OrbitalsType, MatrixType>::buildTarget2N_MVP(
 
     proj_mat2N_->assignBlocksH(h11, h12, h21, h22);
 
-    // Build s2N using diagonal blocks s11 and s22
-    // assuming s12 = s21 = 0
+    // Build s2N using blocks s11, s12, s21=s12^T and s22
     // if( onpe0 )os_<<"Build S2N..."<<endl;
+    MatrixType s21("s21", numst_, numst_);
+    s21.transpose(1., s12, 0.);
+
     MatrixType s2N("s2N", 2 * numst_, 2 * numst_);
     s2N.assign(s11, 0, 0);
+    s2N.assign(s12, 0, numst_);
+    s2N.assign(s21, numst_, 0);
     s2N.assign(s22, numst_, numst_);
 
     int orbitals_index = 0;
@@ -322,12 +326,14 @@ static void initFromHostCopy(dist_matrix::DistMatrix<DISTMATDTYPE>& mat,
 // Eigenvectors with eigenvalues that are not degenerate with the ones at the
 // boundary are left unchanged.
 //
-// eval has to be sorted in increasing order, and evect has to be orthogonal.
+// s is the Gram matrix of the basis. ev and evect have to be orthonormal with
+// respect to s (ev^T*s*ev=Id, evect^T*s*evect=Id), and eval has to be sorted
+// in increasing order.
 // On return, eval contains the eigenvalues associated with the columns of evect
 template <class MatrixType>
 static void rotateDegenerateEigenvectors(const MatrixType& ev,
-    MatrixType& evect, std::vector<double>& eval, const int numst,
-    const bool print, MPI_Comm comm)
+    const MatrixType& s, MatrixType& evect, std::vector<double>& eval,
+    const int numst, const bool print, MPI_Comm comm)
 {
     const int n2 = 2 * numst;
     assert(static_cast<int>(eval.size()) == n2);
@@ -360,9 +366,11 @@ static void rotateDegenerateEigenvectors(const MatrixType& ev,
     }
 
     // overlaps between those eigenvectors of H (rows) and the ones of the
-    // density matrix (columns)
+    // density matrix (columns), in the metric defined by s
+    MatrixType s_evect("s_evect", n2, n2);
+    s_evect.symm('l', 'l', 1., s, evect, 0.);
     MatrixType p("p", n2, n2);
-    p.gemm('t', 'n', 1, ev_low, evect, 0);
+    p.gemm('t', 'n', 1, ev_low, s_evect, 0);
 
     // projector onto those eigenvectors, in the basis of the eigenvectors
     // of the density matrix, restricted to the set of degenerate eigenvectors
@@ -432,7 +440,10 @@ void DavidsonSolver<OrbitalsType, MatrixType>::reorderEigenvectors(
     // get eigenvectors of H used to build target DM
     const MatrixType& ev(proj_mat2N_->getEigenvectors());
 
-    rotateDegenerateEigenvectors(ev, evect, eval, numst_,
+    // Gram matrix of the 2N basis
+    const MatrixType& s(proj_mat2N_->getGramMatrix());
+
+    rotateDegenerateEigenvectors(ev, s, evect, eval, numst_,
         mmpi.instancePE0() && ct.verbose > 1, mmpi.commSameSpin());
 }
 
@@ -570,11 +581,6 @@ int DavidsonSolver<OrbitalsType, MatrixType>::solve(
     KBPsiMatrixSparse kbpsi_2(nullptr);
     kbpsi_2.setup(ions_);
 
-    MatrixType s11("s11", numst_, numst_);
-    MatrixType s22("s22", numst_, numst_);
-    s11.identity();
-    s22.identity();
-
     // orthonormalize initial wave functions to avoid drifting away from
     // orthonormalization over outer iterations (MD or geometry optimization)
     // jlf, 01/02/2021
@@ -623,6 +629,11 @@ int DavidsonSolver<OrbitalsType, MatrixType>::solve(
         MatrixType h11nl("h11nl", numst_, numst_);
         MatrixType h22nl("h22nl", numst_, numst_);
         MatrixType h12nl("h12nl", numst_, numst_);
+
+        // blocks of the Gram matrix of the 2N basis (orbitals, work_orbitals)
+        MatrixType s11("s11", numst_, numst_);
+        MatrixType s12("s12", numst_, numst_);
+        MatrixType s22("s22", numst_, numst_);
 
         kbpsi_1.computeAll(ions_, orbitals);
 
@@ -689,6 +700,17 @@ int DavidsonSolver<OrbitalsType, MatrixType>::solve(
                     orbitals.getIterativeIndex() + 1000);
 
                 work_orbitals.setDataWithGhosts();
+
+                // compute the actual overlap matrices: the vectors are
+                // orthonormal (s11=s22=Id) and orthogonal (s12=0) only up to
+                // the accuracy of the previous steps
+                s11.clear();
+                s12.clear();
+                s22.clear();
+                orbitals.addDotWithNcol2Matrix(orbitals, s11);
+                orbitals.addDotWithNcol2Matrix(work_orbitals, s12);
+                work_orbitals.addDotWithNcol2Matrix(work_orbitals, s22);
+
                 kbpsi_2.computeAll(ions_, work_orbitals);
 
                 kbpsi_2.computeHvnlMatrix(&kbpsi_2, ions_, h22nl);
@@ -748,7 +770,7 @@ int DavidsonSolver<OrbitalsType, MatrixType>::solve(
 
             MatrixType delta_dm("delta_dm", 2 * numst_, 2 * numst_);
 
-            buildTarget2N_MVP(h11, h12, h21, h22, s11, s22, target);
+            buildTarget2N_MVP(h11, h12, h21, h22, s11, s12, s22, target);
             const int out_freq = ct.verbose > 2 ? 1 : 10;
             if (mmpi.instancePE0() && ct.verbose > 1
                 && (outer_it % out_freq == 0))
@@ -855,6 +877,8 @@ int DavidsonSolver<OrbitalsType, MatrixType>::solve(
         } // inner iterations
 
         // update orbitals
+        // (the eigenvectors are orthonormal with respect to the Gram matrix of
+        // the 2N basis)
         MatrixType evect("EigVect", 2 * numst_, 2 * numst_);
         proj_mat2N_->diagonalizeDM(eval, evect);
 

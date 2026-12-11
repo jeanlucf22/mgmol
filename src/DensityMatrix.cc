@@ -290,6 +290,23 @@ void DensityMatrix<MatrixType>::diagonalize(
     work_->syev('n', 'l', occ, evect);
 }
 
+// solve the eigenvalue problem L^T*dm_*L*U=occ*U
+// using the LL^T decomposition of S, and return the eigenvectors U in evect
+template <class MatrixType>
+void DensityMatrix<MatrixType>::diagonalize(
+    const MatrixType& ls, std::vector<double>& occ, MatrixType& evect)
+{
+    *work_ = (*dm_);
+
+    // *work_ = L**T * *work_
+    work_->trmm('l', 'l', 't', 'n', 1., ls);
+    // *work_ = *work_*L
+    work_->trmm('r', 'l', 'n', 'n', 1., ls);
+
+    // compute eigenvectors and eigenvalues of work_
+    work_->syev('v', 'l', occ, evect);
+}
+
 template <class MatrixType>
 void DensityMatrix<MatrixType>::diagonalize(
     const char eigv, std::vector<double>& occ, MatrixType& vect)

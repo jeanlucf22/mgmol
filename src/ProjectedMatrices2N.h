@@ -29,10 +29,16 @@ public:
 
     void iterativeUpdateDMwithEigenstates(
         const double occ_width, const bool flag_reduce_T = true);
+    // Compute the eigenvalues (occ) and the eigenvectors (vect) of the density
+    // matrix, taking the Gram matrix S=L*L^T into account:
+    // vect is such that vect^T*S*vect=Id and vect^T*S*dm*S*vect=diag(occ)
     void diagonalizeDM(std::vector<double>& occ, MatrixType& vect)
     {
-        // we are assuming Gram matrix=identity
-        ProjectedMatrices<MatrixType>::dm_->diagonalize('v', occ, vect);
+        // L^T*dm*L*U=occ*U
+        ProjectedMatrices<MatrixType>::dm_->diagonalize(
+            ProjectedMatrices<MatrixType>::gm_->getCholeskyL(), occ, vect);
+        // vect=L^(-T)*U
+        ProjectedMatrices<MatrixType>::gm_->solveLST(vect);
     }
 
     void computeEigenstates(MatrixType& vectors);

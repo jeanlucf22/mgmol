@@ -155,6 +155,8 @@ public:
     void printOccupations(std::ostream& os) const;
     void diagonalize(const MatrixType& ls, std::vector<double>& occ);
     void diagonalize(
+        const MatrixType& ls, std::vector<double>& occ, MatrixType& evect);
+    void diagonalize(
         const char eigv, std::vector<double>& occ, MatrixType& vect);
     double getExpectation(const MatrixType& A);
     void mix(const double mix, const MatrixType& matA);
